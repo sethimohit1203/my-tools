@@ -72,7 +72,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({contents:[{parts:[{text:'Write a short vertical (9:16) animated video script, 5 to 7 scenes, about: ' + $json.topic + '. Narration language: ' + $json.language + '. Each scene: narration (1-2 short sentences), image_prompt (English, visual description, keep the same main character in every scene), duration (seconds, 4-8). Return JSON with keys title and scenes (array of objects with keys narration, image_prompt, duration).'}]}], generationConfig:{responseMimeType:'application/json'}}) }}",
+        "jsonBody": "={{ JSON.stringify({contents:[{parts:[{text:'Write a short vertical (9:16) animated video script, 5 to 7 scenes, about: ' + $json.topic + '. Narration language: ' + $json.language + '. Each scene: narration (1-2 short sentences), image_prompt (English, visual description, keep the same main character in every scene), duration (seconds, 4-8). Return JSON with keys title and scenes (array of objects with keys narration, image_prompt, duration).'}]}], generationConfig:{responseMimeType:'application/json'} }) }}",
         "options": {}
       },
       "name": "Gemini Script",
