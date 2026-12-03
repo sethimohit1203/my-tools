@@ -1,0 +1,506 @@
+{
+  "name": "Animated Video Automation (Gemini script+voice, Cloudflare images)",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "geminiApiKey",
+              "value": "PASTE_YOUR_AI_STUDIO_KEY",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "topic",
+              "value": "Why the sky is blue (for kids)",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "language",
+              "value": "Hindi",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "voice",
+              "value": "hi-IN-SwaraNeural",
+              "type": "string"
+            },
+            {
+              "id": "5",
+              "name": "style",
+              "value": "Pixar-style 3D cartoon, vibrant colors, vertical composition",
+              "type": "string"
+            },
+            {
+              "id": "7",
+              "name": "ttsModel",
+              "value": "SET_TTS_MODEL_NAME",
+              "type": "string"
+            },
+            {
+              "id": "8",
+              "name": "ttsVoice",
+              "value": "Kore",
+              "type": "string"
+            },
+            {
+              "id": "20",
+              "name": "cfAccountId",
+              "value": "PASTE_CLOUDFLARE_ACCOUNT_ID",
+              "type": "string"
+            },
+            {
+              "id": "21",
+              "name": "cfToken",
+              "value": "PASTE_CLOUDFLARE_API_TOKEN",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $json.geminiApiKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({contents:[{parts:[{text:'Write a short vertical (9:16) animated video script, 5 to 7 scenes, about: ' + $json.topic + '. Narration language: ' + $json.language + '. Each scene: narration (1-2 short sentences), image_prompt (English, visual description, keep the same main character in every scene), duration (seconds, 4-8). Return JSON with keys title and scenes (array of objects with keys narration, image_prompt, duration).'}]}], generationConfig:{responseMimeType:'application/json'} }) }}",
+        "options": {}
+      },
+      "name": "Gemini Script",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.candidates[0].content.parts[0].text;\nconst data = JSON.parse(raw.replace(/```json|```/g, '').trim());\nconst cfg = $('Config').first().json;\nconst dir = '/home/node/.n8n-files/video/' + $execution.id;\nreturn data.scenes.map((s, i) => ({ json: {\n  idx: i + 1,\n  title: data.title,\n  dir,\n  voice: cfg.voice,\n  narration: s.narration,\n  narrationB64: Buffer.from(s.narration, 'utf8').toString('base64'),\n  image_prompt: cfg.style + ', ' + s.image_prompt\n}}));"
+      },
+      "name": "Build Scenes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ 'mkdir -p ' + $('Build Scenes').item.json.dir }}"
+      },
+      "name": "Make Folder",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        880,
+        300
+      ],
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.cloudflare.com/client/v4/accounts/' + $('Config').first().json.cfAccountId + '/ai/run/@cf/stabilityai/stable-diffusion-xl-base-1.0' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Config').first().json.cfToken }}"
+            },
+            {
+              "name": "Accept",
+              "value": "image/png"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $('Build Scenes').item.json.image_prompt, width: 768, height: 1344 }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 180000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 3000
+            }
+          }
+        }
+      },
+      "name": "Generate Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Build Scenes').item.json.dir + '/scene_' + $('Build Scenes').item.json.idx + '.png' }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "name": "Save Image",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $('Config').first().json.ttsModel + ':generateContent' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $('Config').first().json.geminiApiKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: $('Build Scenes').item.json.narration } ] } ], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: $('Config').first().json.ttsVoice } } } } }) }}",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          }
+        }
+      },
+      "name": "Gemini TTS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $json.candidates[0].content.parts.find(x => x.inlineData);\nreturn { json: { audio: p.inlineData.data } };",
+        "mode": "runOnceForEachItem"
+      },
+      "name": "Extract Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "audio",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "audio.pcm",
+          "mimeType": "audio/L16"
+        }
+      },
+      "name": "Audio to File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Build Scenes').item.json.dir + '/scene_' + $('Build Scenes').item.json.idx + '.pcm' }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "name": "Save Audio",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ (() => { const s = $('Build Scenes').item.json; return `cd ${s.dir} && ffmpeg -y -i scene_${s.idx}.png -f s16le -ar 24000 -ac 1 -i scene_${s.idx}.pcm -vf \"scale=1296:2304:force_original_aspect_ratio=increase,crop=1296:2304,zoompan=z='min(zoom+0.0015,1.3)':d=900:s=1080x1920:fps=30,format=yuv420p\" -shortest -c:v libx264 -c:a aac scene_${s.idx}.mp4`; })() }}"
+      },
+      "name": "Animate Clip",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        300
+      ],
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "command": "={{ `cd ${$('Build Scenes').first().json.dir} && ls scene_*.mp4 | sort -V | sed \"s/^/file '/;s/$/'/\" > list.txt && ffmpeg -y -f concat -safe 0 -i list.txt -c copy final.mp4` }}"
+      },
+      "name": "Concat Final Video",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('Build Scenes').first().json.dir + '/final.mp4' }}",
+        "options": {}
+      },
+      "name": "Read Final Video",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "data",
+        "name": "={{ $('Build Scenes').first().json.title + '.mp4' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root"
+        },
+        "options": {}
+      },
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        3080,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Gemini Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Script": {
+      "main": [
+        [
+          {
+            "node": "Build Scenes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Scenes": {
+      "main": [
+        [
+          {
+            "node": "Make Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make Folder": {
+      "main": [
+        [
+          {
+            "node": "Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Save Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Image": {
+      "main": [
+        [
+          {
+            "node": "Gemini TTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini TTS": {
+      "main": [
+        [
+          {
+            "node": "Extract Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Audio": {
+      "main": [
+        [
+          {
+            "node": "Audio to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio to File": {
+      "main": [
+        [
+          {
+            "node": "Save Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Audio": {
+      "main": [
+        [
+          {
+            "node": "Animate Clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Animate Clip": {
+      "main": [
+        [
+          {
+            "node": "Concat Final Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Concat Final Video": {
+      "main": [
+        [
+          {
+            "node": "Read Final Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Final Video": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
