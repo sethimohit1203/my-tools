@@ -44,6 +44,18 @@
               "name": "style",
               "value": "Pixar-style 3D cartoon, vibrant colors, vertical composition",
               "type": "string"
+            },
+            {
+              "id": "7",
+              "name": "ttsModel",
+              "value": "SET_TTS_MODEL_NAME",
+              "type": "string"
+            },
+            {
+              "id": "8",
+              "name": "ttsVoice",
+              "value": "Kore",
+              "type": "string"
             }
           ]
         },
@@ -106,7 +118,8 @@
       "position": [
         880,
         300
-      ]
+      ],
+      "executeOnce": false
     },
     {
       "parameters": {
@@ -149,15 +162,92 @@
     },
     {
       "parameters": {
-        "command": "={{ (() => { const s = $('Build Scenes').item.json; return `cd ${s.dir} && echo ${s.narrationB64} | base64 -d > s${s.idx}.txt && edge-tts --voice ${s.voice} --file s${s.idx}.txt --write-media scene_${s.idx}.mp3 && ffmpeg -y -i scene_${s.idx}.png -i scene_${s.idx}.mp3 -vf \"scale=1296:2304:force_original_aspect_ratio=increase,crop=1296:2304,zoompan=z='min(zoom+0.0015,1.3)':d=900:s=1080x1920:fps=30,format=yuv420p\" -shortest -c:v libx264 -c:a aac scene_${s.idx}.mp4`; })() }}"
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $('Config').first().json.ttsModel + ':generateContent' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $('Config').first().json.geminiApiKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: $('Build Scenes').item.json.narration } ] } ], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: $('Config').first().json.ttsVoice } } } } }) }}",
+        "options": {
+          "timeout": 120000
+        }
       },
-      "name": "Voice + Animate Clip",
-      "type": "n8n-nodes-base.executeCommand",
-      "typeVersion": 1,
+      "name": "Gemini TTS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         1540,
         300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { audio: $input.first().json.candidates[0].content.parts[0].inlineData.data } }];"
+      },
+      "name": "Extract Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
       ]
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "audio",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "audio.pcm",
+          "mimeType": "audio/L16"
+        }
+      },
+      "name": "Audio to File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Build Scenes').item.json.dir + '/scene_' + $('Build Scenes').item.json.idx + '.pcm' }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "name": "Save Audio",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "={{ (() => { const s = $('Build Scenes').item.json; return `cd ${s.dir} && ffmpeg -y -i scene_${s.idx}.png -f s16le -ar 24000 -ac 1 -i scene_${s.idx}.pcm -vf \"scale=1296:2304:force_original_aspect_ratio=increase,crop=1296:2304,zoompan=z='min(zoom+0.0015,1.3)':d=900:s=1080x1920:fps=30,format=yuv420p\" -shortest -c:v libx264 -c:a aac scene_${s.idx}.mp4`; })() }}"
+      },
+      "name": "Animate Clip",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        300
+      ],
+      "executeOnce": false
     },
     {
       "parameters": {
@@ -167,7 +257,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        1760,
+        2640,
         300
       ],
       "executeOnce": true
@@ -182,7 +272,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1980,
+        2860,
         300
       ]
     },
@@ -206,7 +296,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        2200,
+        3080,
         300
       ]
     }
@@ -282,14 +372,58 @@
       "main": [
         [
           {
-            "node": "Voice + Animate Clip",
+            "node": "Gemini TTS",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Voice + Animate Clip": {
+    "Gemini TTS": {
+      "main": [
+        [
+          {
+            "node": "Extract Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Audio": {
+      "main": [
+        [
+          {
+            "node": "Audio to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audio to File": {
+      "main": [
+        [
+          {
+            "node": "Save Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Audio": {
+      "main": [
+        [
+          {
+            "node": "Animate Clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Animate Clip": {
       "main": [
         [
           {
