@@ -46,18 +46,6 @@
               "type": "string"
             },
             {
-              "id": "7",
-              "name": "ttsModel",
-              "value": "SET_TTS_MODEL_NAME",
-              "type": "string"
-            },
-            {
-              "id": "8",
-              "name": "ttsVoice",
-              "value": "Kore",
-              "type": "string"
-            },
-            {
               "id": "20",
               "name": "cfAccountId",
               "value": "PASTE_CLOUDFLARE_ACCOUNT_ID",
@@ -67,6 +55,12 @@
               "id": "21",
               "name": "cfToken",
               "value": "PASTE_CLOUDFLARE_API_TOKEN",
+              "type": "string"
+            },
+            {
+              "id": "30",
+              "name": "langCode",
+              "value": "hi",
               "type": "string"
             }
           ]
@@ -218,76 +212,8 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $('Config').first().json.ttsModel + ':generateContent' }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-goog-api-key",
-              "value": "={{ $('Config').first().json.geminiApiKey }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: $('Build Scenes').item.json.narration } ] } ], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: $('Config').first().json.ttsVoice } } } } }) }}",
-        "options": {
-          "timeout": 120000,
-          "batching": {
-            "batch": {
-              "batchSize": 1,
-              "batchInterval": 5000
-            }
-          }
-        }
-      },
-      "name": "Gemini TTS",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1540,
-        300
-      ],
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000
-    },
-    {
-      "parameters": {
-        "jsCode": "const p = $json.candidates[0].content.parts.find(x => x.inlineData);\nreturn { json: { audio: p.inlineData.data } };",
-        "mode": "runOnceForEachItem"
-      },
-      "name": "Extract Audio",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1760,
-        300
-      ]
-    },
-    {
-      "parameters": {
-        "operation": "toBinary",
-        "sourceProperty": "audio",
-        "binaryPropertyName": "data",
-        "options": {
-          "fileName": "audio.pcm",
-          "mimeType": "audio/L16"
-        }
-      },
-      "name": "Audio to File",
-      "type": "n8n-nodes-base.convertToFile",
-      "typeVersion": 1.1,
-      "position": [
-        1980,
-        300
-      ]
-    },
-    {
-      "parameters": {
         "operation": "write",
-        "fileName": "={{ $('Build Scenes').item.json.dir + '/scene_' + $('Build Scenes').item.json.idx + '.pcm' }}",
+        "fileName": "={{ $('Build Scenes').item.json.dir + '/scene_' + $('Build Scenes').item.json.idx + '.mp3' }}",
         "dataPropertyName": "data",
         "options": {}
       },
@@ -301,7 +227,7 @@
     },
     {
       "parameters": {
-        "command": "={{ (() => { const s = $('Build Scenes').item.json; return `cd ${s.dir} && ffmpeg -y -i scene_${s.idx}.png -f s16le -ar 24000 -ac 1 -i scene_${s.idx}.pcm -vf \"scale=1296:2304:force_original_aspect_ratio=increase,crop=1296:2304,zoompan=z='min(zoom+0.0015,1.3)':d=900:s=1080x1920:fps=30,format=yuv420p\" -shortest -c:v libx264 -c:a aac scene_${s.idx}.mp4`; })() }}"
+        "command": "={{ (() => { const s = $('Build Scenes').item.json; return `cd ${s.dir} && ffmpeg -y -i scene_${s.idx}.png -i scene_${s.idx}.mp3 -vf \"scale=1296:2304:force_original_aspect_ratio=increase,crop=1296:2304,zoompan=z='min(zoom+0.0015,1.3)':d=900:s=1080x1920:fps=30,format=yuv420p\" -shortest -c:v libx264 -c:a aac scene_${s.idx}.mp4`; })() }}"
       },
       "name": "Animate Clip",
       "type": "n8n-nodes-base.executeCommand",
@@ -362,6 +288,45 @@
         3080,
         300
       ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + $('Config').first().json.langCode + '&q=' + encodeURIComponent($('Build Scenes').item.json.narration.slice(0, 190)) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        }
+      },
+      "name": "Voice (Translate TTS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     }
   ],
   "connections": {
@@ -435,40 +400,7 @@
       "main": [
         [
           {
-            "node": "Gemini TTS",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Gemini TTS": {
-      "main": [
-        [
-          {
-            "node": "Extract Audio",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Extract Audio": {
-      "main": [
-        [
-          {
-            "node": "Audio to File",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Audio to File": {
-      "main": [
-        [
-          {
-            "node": "Save Audio",
+            "node": "Voice (Translate TTS)",
             "type": "main",
             "index": 0
           }
@@ -535,6 +467,17 @@
         [
           {
             "node": "Save Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice (Translate TTS)": {
+      "main": [
+        [
+          {
+            "node": "Save Audio",
             "type": "main",
             "index": 0
           }
