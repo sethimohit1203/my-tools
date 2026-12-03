@@ -136,30 +136,20 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ 'https://api.cloudflare.com/client/v4/accounts/' + $('Config').first().json.cfAccountId + '/ai/run/@cf/stabilityai/stable-diffusion-xl-base-1.0' }}",
+        "url": "={{ 'https://api.cloudflare.com/client/v4/accounts/' + $('Config').first().json.cfAccountId + '/ai/run/@cf/black-forest-labs/flux-1-schnell' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $('Config').first().json.cfToken }}"
-            },
-            {
-              "name": "Accept",
-              "value": "image/png"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ prompt: $('Build Scenes').item.json.image_prompt, width: 768, height: 1344 }) }}",
+        "jsonBody": "={{ JSON.stringify({ prompt: $('Build Scenes').item.json.image_prompt, steps: 4 }) }}",
         "options": {
-          "response": {
-            "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "data"
-            }
-          },
           "timeout": 180000,
           "batching": {
             "batch": {
@@ -182,6 +172,37 @@
     },
     {
       "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { image: $json.result.image } };"
+      },
+      "name": "Extract Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "image",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "scene.png",
+          "mimeType": "image/png"
+        }
+      },
+      "name": "Image to File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
         "operation": "write",
         "fileName": "={{ $('Build Scenes').item.json.dir + '/scene_' + $('Build Scenes').item.json.idx + '.png' }}",
         "dataPropertyName": "data",
@@ -191,7 +212,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1320,
+        1760,
         300
       ]
     },
@@ -403,7 +424,7 @@
       "main": [
         [
           {
-            "node": "Save Image",
+            "node": "Extract Image",
             "type": "main",
             "index": 0
           }
@@ -492,6 +513,28 @@
         [
           {
             "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Image": {
+      "main": [
+        [
+          {
+            "node": "Image to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image to File": {
+      "main": [
+        [
+          {
+            "node": "Save Image",
             "type": "main",
             "index": 0
           }
