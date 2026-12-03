@@ -92,7 +92,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const raw = $input.first().json.choices[0].message.content;\nconst data = JSON.parse(raw.replace(/```json|```/g, '').trim());\nconst cfg = $('Config').first().json;\nconst dir = '/data/video/' + $execution.id;\nreturn data.scenes.map((s, i) => ({ json: {\n  idx: i + 1,\n  title: data.title,\n  dir,\n  voice: cfg.voice,\n  narration: s.narration,\n  narrationB64: Buffer.from(s.narration, 'utf8').toString('base64'),\n  image_prompt: cfg.style + ', ' + s.image_prompt\n}}));"
+        "jsCode": "const raw = $input.first().json.choices[0].message.content;\nconst data = JSON.parse(raw.replace(/```json|```/g, '').trim());\nconst cfg = $('Config').first().json;\nconst dir = '/home/node/.n8n-files/video/' + $execution.id;\nreturn data.scenes.map((s, i) => ({ json: {\n  idx: i + 1,\n  title: data.title,\n  dir,\n  voice: cfg.voice,\n  narration: s.narration,\n  narrationB64: Buffer.from(s.narration, 'utf8').toString('base64'),\n  image_prompt: cfg.style + ', ' + s.image_prompt\n}}));"
       },
       "name": "Build Scenes",
       "type": "n8n-nodes-base.code",
