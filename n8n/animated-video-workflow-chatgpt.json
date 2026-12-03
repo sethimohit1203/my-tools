@@ -62,6 +62,12 @@
               "name": "ttsVoice",
               "value": "Kore",
               "type": "string"
+            },
+            {
+              "id": "9",
+              "name": "imageModel",
+              "value": "SET_IMAGE_MODEL_NAME",
+              "type": "string"
             }
           ]
         },
@@ -129,15 +135,28 @@
     },
     {
       "parameters": {
-        "url": "={{ 'https://image.pollinations.ai/prompt/' + encodeURIComponent($('Build Scenes').item.json.image_prompt) + '?width=1080&height=1920&nologo=true&seed=' + $('Build Scenes').item.json.idx }}",
-        "options": {
-          "response": {
-            "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "data"
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + $('Config').first().json.imageModel + ':generateContent' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $('Config').first().json.geminiApiKey }}"
             }
-          },
-          "timeout": 120000
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: $('Build Scenes').item.json.image_prompt } ] } ], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) }}",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          }
         }
       },
       "name": "Generate Image",
@@ -153,6 +172,37 @@
     },
     {
       "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const p = $json.candidates[0].content.parts.find(x => x.inlineData);\nreturn { json: { image: p.inlineData.data } };"
+      },
+      "name": "Extract Image",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "image",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "scene.png",
+          "mimeType": "image/png"
+        }
+      },
+      "name": "Image to File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
         "operation": "write",
         "fileName": "={{ $('Build Scenes').item.json.dir + '/scene_' + $('Build Scenes').item.json.idx + '.png' }}",
         "dataPropertyName": "data",
@@ -162,7 +212,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1320,
+        1760,
         300
       ]
     },
@@ -183,14 +233,20 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ contents: [ { parts: [ { text: $('Build Scenes').item.json.narration } ] } ], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: $('Config').first().json.ttsVoice } } } } }) }}",
         "options": {
-          "timeout": 120000
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          }
         }
       },
       "name": "Gemini TTS",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1540,
+        1980,
         300
       ],
       "retryOnFail": true,
@@ -199,13 +255,14 @@
     },
     {
       "parameters": {
-        "jsCode": "return [{ json: { audio: $input.first().json.candidates[0].content.parts[0].inlineData.data } }];"
+        "jsCode": "const p = $json.candidates[0].content.parts.find(x => x.inlineData);\nreturn { json: { audio: p.inlineData.data } };",
+        "mode": "runOnceForEachItem"
       },
       "name": "Extract Audio",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1760,
+        2200,
         300
       ]
     },
@@ -223,7 +280,7 @@
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        1980,
+        2420,
         300
       ]
     },
@@ -238,7 +295,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        2200,
+        2640,
         300
       ]
     },
@@ -250,7 +307,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        2420,
+        2860,
         300
       ],
       "executeOnce": false
@@ -263,7 +320,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        2640,
+        3080,
         300
       ],
       "executeOnce": true
@@ -278,7 +335,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        2860,
+        3300,
         300
       ]
     },
@@ -302,7 +359,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        3080,
+        3520,
         300
       ]
     }
@@ -364,6 +421,28 @@
       ]
     },
     "Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Extract Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Image": {
+      "main": [
+        [
+          {
+            "node": "Image to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image to File": {
       "main": [
         [
           {
